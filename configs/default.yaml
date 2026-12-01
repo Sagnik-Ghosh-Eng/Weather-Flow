@@ -1,0 +1,83 @@
+seed: 42
+device: "auto"
+
+data:
+  dataset: "synthetic_pde"          # "synthetic_pde" or "era5_cache"
+  channels: 4                       # [2m_temperature, 10m_u_wind, 10m_v_wind, mslp]
+  grid_size: 64
+  t_past: 4
+  past_dt: 1.0                      # hours (or synthetic time units) between past frames
+  min_lead_time: 0.25
+  max_lead_time: 12.0
+  num_train_trajectories: 512
+  num_val_trajectories: 64
+  dx: 0.1
+  nu: 0.01
+
+era5:
+  zarr_url: "gs://weatherbench2/datasets/era5/1959-2023_01_10-wb13-6h-1440x721_with_derived_variables.zarr"
+  token: "anon"
+  variables:
+    - "2m_temperature"
+    - "10m_u_component_of_wind"
+    - "10m_v_component_of_wind"
+    - "mean_sea_level_pressure"
+  # India bounding box (0.25 deg grid -> cropped/resized to 64x64)
+  lat_min: 6.0
+  lat_max: 38.0
+  lon_min: 68.0
+  lon_max: 100.0
+  train_start: "2018-01-01"
+  train_end: "2020-12-31"
+  val_start: "2021-01-01"
+  val_end: "2021-06-30"
+  time_step_hours: 6.0
+  min_lead_time: 6.0
+  max_lead_time: 48.0
+  cache_dir: "data/era5_india"
+
+vae:
+  in_channels: 4
+  latent_channels: 8
+  base_channels: 64
+  kl_beta: 1.0e-5
+  lr: 3.0e-4
+  batch_size: 32
+  epochs: 40
+
+dit:
+  latent_channels: 8
+  latent_size: 16
+  patch_size: 2
+  hidden_dim: 256
+  depth: 6
+  num_heads: 8
+  mlp_ratio: 4.0
+  dropout: 0.0
+  time_embed_dim: 128
+  qk_norm: true
+
+training:
+  batch_size: 32
+  lr: 2.0e-4
+  weight_decay: 1.0e-4
+  epochs: 80
+  grad_clip: 1.0
+  ema_decay: 0.999
+  use_amp: true
+  num_workers: 2
+  checkpoint_dir: "checkpoints"
+  output_dir: "outputs"
+
+sampling:
+  solver: "heun"
+  num_steps: 20
+  ensemble_size: 16
+
+physics:
+  enabled: false                    # Phase 2 PINN hook (keep false for Phase 1)
+  lambda_phys: 0.05
+  nu: 0.01
+  dx: 0.1
+  time_weight_power: 2.0
+  dt_method: "jvp"                  # "jvp" or "fd_time"
