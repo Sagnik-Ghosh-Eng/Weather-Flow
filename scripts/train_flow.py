@@ -188,12 +188,20 @@ def main() -> None:
                 val_loss += float(OptimalTransportFlow.compute_loss(v_pred, v_target)) * x_target.shape[0]
         val_loss /= len(val_ds)
 
-        print(f"[Epoch {epoch:03d}/{epochs:03d}] train_fm={train_loss:.5f} val_fm={val_loss:.5f}")
+        print(f"[Epoch {epoch:03d}/{epochs:03d}] train_fm={train_loss:.5f} val_fm={val_loss:.5f}", flush=True)
+        torch.save(
+            {"model_state": model.state_dict(), "config": dit_cfg, "epoch": epoch},
+            ckpt_dir / "flow_dit_latest.pt",
+        )
         if val_loss < best_val_loss:
             best_val_loss = val_loss
-            torch.save({"model_state": model.state_dict(), "config": dit_cfg}, ckpt_dir / "flow_dit.pt")
             torch.save(
-                {"model_state": ema.state_dict(), "config": dit_cfg}, ckpt_dir / "flow_dit_ema.pt"
+                {"model_state": model.state_dict(), "config": dit_cfg, "epoch": epoch},
+                ckpt_dir / "flow_dit.pt",
+            )
+            torch.save(
+                {"model_state": ema.state_dict(), "config": dit_cfg, "epoch": epoch},
+                ckpt_dir / "flow_dit_ema.pt",
             )
 
     print(f"Training complete. Best val_fm={best_val_loss:.5f} | Saved checkpoints in {ckpt_dir}")

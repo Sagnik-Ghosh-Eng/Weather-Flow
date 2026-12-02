@@ -121,11 +121,15 @@ def main() -> None:
                 val_mse += metrics["mse"] * x.shape[0]
         val_mse /= len(val_ds)
 
-        print(f"[Epoch {epoch:03d}/{epochs:03d}] train_mse={train_mse:.5f} val_mse={val_mse:.5f}")
+        print(f"[Epoch {epoch:03d}/{epochs:03d}] train_mse={train_mse:.5f} val_mse={val_mse:.5f}", flush=True)
+        torch.save(
+            {"model_state": vae.state_dict(), "config": vae_cfg, "epoch": epoch},
+            ckpt_dir / "vae_latest.pt",
+        )
         if val_mse < best_val_mse:
             best_val_mse = val_mse
             torch.save(
-                {"model_state": vae.state_dict(), "config": vae_cfg},
+                {"model_state": vae.state_dict(), "config": vae_cfg, "epoch": epoch},
                 ckpt_dir / "vae.pt",
             )
 

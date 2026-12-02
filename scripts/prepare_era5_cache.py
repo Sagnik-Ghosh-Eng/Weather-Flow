@@ -18,11 +18,15 @@ from src.utils.seed import load_config
 def main() -> None:
     parser = argparse.ArgumentParser(description="Cache WeatherBench 2 ERA5 India 64x64 slice.")
     parser.add_argument("--config", type=str, default="configs/default.yaml")
-    parser.add_argument("--max_train_frames", type=int, default=1460, help="Max 6h train frames (~1 year)")
-    parser.add_argument("--max_val_frames", type=int, default=360, help="Max 6h val frames (~3 months)")
+    parser.add_argument("--max_train_frames", type=int, default=2555, help="Max 6h train frames (~1.75-2 years)")
+    parser.add_argument("--max_val_frames", type=int, default=365, help="Max 6h val frames (~3 months)")
+    parser.add_argument("--batch_frames", type=int, default=200, help="Frames per parallel Dask batch")
     args = parser.parse_args()
 
+    import dask
     import xarray as xr
+
+    dask.config.set(scheduler="threads", num_workers=16)
 
     cfg = load_config(args.config)
     era5_cfg = cfg["era5"]
@@ -46,13 +50,16 @@ def main() -> None:
 
     def _load_split(start_date: str, end_date: str, max_frames: int) -> torch.Tensor:
         sub = ds_india.sel(time=slice(start_date, end_date)).isel(time=slice(0, max_frames))
-        print(f"Streaming {len(sub.time)} frames ({start_date} -> {end_date})...", flush=True)
-        arrays = []
-        for v in variables:
-            print(f"  Fetching {v}...", flush=True)
-            arr = sub[v].values.astype(np.float32)
-            arrays.append(arr)
-        tensor = torch.from_numpy(np.stack(arrays, axis=1))  # (T, 4, H, W)
+        total = len(sub.time)
+        print(f"Streaming {total} frames ({start_date} -> {end_date}) in batches of {args.batch_frames}...", flush=True)
+        chunks = []
+        for start in range(0, total, args.batch_frames):
+            end = min(start + args.batch_frames, total)
+            print(f"  Batch [{start}:{end}] / {total}...", flush=True)
+            batch_ds = sub.isel(time=slice(start, end)).compute()
+            arrays = [batch_ds[v].values.astype(np.float32) for v in variables]
+            chunks.append(torch.from_numpy(np.stack(arrays, axis=1)))
+        tensor = torch.cat(chunks, dim=0)  # (T, 4, H, W)
         # Ensure south-to-north orientation if latitude was descending
         if lats[0] > lats[-1]:
             tensor = torch.flip(tensor, dims=[-2])
